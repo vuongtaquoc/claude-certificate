@@ -158,7 +158,17 @@ try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&typeof v==="object")st=O
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
 const $=s=>document.querySelector(s);
 $("#subline").textContent=`${Q.length} câu tình huống chia theo 15 dạng: ${NEW.length} câu từ ngân hàng đề CCAO-F (câu 0 đến 1085). Đáp án, bản dịch và giải thích do Claude soạn nên có thể sai sót, hãy đối chiếu khi nghi ngờ.`;
+const DOM=[{n:"Task Definition and Prompting",w:15,t:[7,8,13]},{n:"Output Evaluation and Quality Control",w:20,t:[0,1]},{n:"Capability, Model, and Context Selection",w:15,t:[6,10,11]},{n:"Workflow Design and Integration",w:18,t:[9,12]},{n:"Configuration and Knowledge Management",w:15,t:[2,3]},{n:"Responsible Use, Data Protection, and Governance",w:17,t:[4,5,14]}];
+const T2D={};DOM.forEach((d,i)=>d.t.forEach(t=>T2D[t]=i));
 const shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function pickByWeight(n){
+  const pools=DOM.map(()=>[]);Q.forEach((q,i)=>{if(q.id[0]==="n")pools[T2D[q.t]].push(i)});
+  const raw=DOM.map(d=>n*d.w/100),cnt=raw.map(Math.floor);
+  let left=n-cnt.reduce((a,b)=>a+b,0);
+  shuf(DOM.map((d,i)=>i)).sort((a,b)=>(raw[b]-cnt[b])-(raw[a]-cnt[a])).slice(0,left).forEach(i=>cnt[i]++);
+  const out=[];pools.forEach((p,i)=>out.push(...shuf(p).slice(0,cnt[i])));
+  return shuf(out);
+}
 const fmt=s=>s.replace(/\{(.+?)\}/g,"<mark>$1</mark>");
 const fmtO=s=>s.replace(/^\[(.+?)\]/,"<b class=vb>$1</b>");
 const eq=(p,a)=>p.size===a.length&&a.every(i=>p.has(i));
@@ -178,7 +188,7 @@ function setMode(m,t){
   else if(m==="exam"){startExam();return}
   S.pos=0;loadQ();render();window.scrollTo({top:0});
 }
-function startMix(n){S.mixSetup=false;S.t0=Date.now();S.tEnd=0;clearInterval(mixTimer);mixTimer=setInterval(mixTick,1000);S.order=shuf(Q.map((q,i)=>i).filter(i=>Q[i].id[0]==="n")).slice(0,n);S.pos=0;S.done=false;loadQ();render();window.scrollTo({top:0})}
+function startMix(n){S.mixSetup=false;S.t0=Date.now();S.tEnd=0;clearInterval(mixTimer);mixTimer=setInterval(mixTick,1000);S.order=pickByWeight(n);S.pos=0;S.done=false;loadQ();render();window.scrollTo({top:0})}
 function renderStats(){
   const done=Q.filter(q=>st.res[q.id]),ok=done.filter(q=>st.res[q.id].ok);
   const gv=Object.values(st.g),gok=gv.filter(Boolean).length;
@@ -204,7 +214,7 @@ function optsHTML(q,perm,picks,checked,showVi){
 }
 function renderPractice(){
   const stage=$("#stage");stage.classList.toggle("hl",st.hl);
-  if(S.mode==="mix"&&S.mixSetup){stage.innerHTML=typeSel()+`<div class=panel><h2>Trộn ngẫu nhiên</h2><p>Chọn số câu muốn làm. Các câu được lấy ngẫu nhiên từ ${NEW.length} câu của ngân hàng đề CCAO-F, dạng tình huống được ẩn cho đến khi bạn kiểm tra.</p><div class=cnts>${[5,10,15,20,30,40,50,60,70].map(n=>`<button class="btn ghost" data-n=${n}>${n} câu</button>`).join("")}</div></div>`;return}
+  if(S.mode==="mix"&&S.mixSetup){stage.innerHTML=typeSel()+`<div class=panel><h2>Trộn ngẫu nhiên</h2><p>Chọn số câu muốn làm. Các câu được lấy ngẫu nhiên từ ${NEW.length} câu của ngân hàng đề CCAO-F theo tỉ trọng 6 domain của đề thi (${DOM.map((d,i)=>"D"+(i+1)+" "+d.w+"%").join(", ")}), dạng tình huống được ẩn cho đến khi bạn kiểm tra.</p><div class=cnts>${[5,10,15,20,30,40,50,60,70].map(n=>`<button class="btn ghost" data-n=${n}>${n} câu</button>`).join("")}</div></div>`;return}
   if(!S.order.length){stage.innerHTML=typeSel()+`<div class=panel><h2>Chưa có câu sai nào</h2><p>Làm vài câu ở chế độ “Theo dạng” hoặc “Trộn ngẫu nhiên” trước. Câu nào trả lời sai sẽ được gom vào đây để ôn lại.</p><button class=btn data-mode=mix>Trộn ngẫu nhiên</button></div>`;return}
   if(S.done){
     const okN=S.order.filter(i=>st.res[Q[i].id]&&st.res[Q[i].id].ok).length;
@@ -231,7 +241,7 @@ function check(){
 }
 function next(){if(S.pos<S.order.length-1){S.pos++;loadQ()}else S.done=true;render();window.scrollTo({top:0})}
 function startExam(){
-  const ids=shuf(Q.map((q,i)=>i).filter(i=>Q[i].id[0]==="n")).slice(0,70);
+  const ids=pickByWeight(70);
   E={ids,pos:0,picks:ids.map(()=>new Set()),perms:ids.map(i=>shuf(Q[i].o.map((o,j)=>j))),chk:ids.map(()=>false),end:Date.now()+140*60000,done:false};
   timer=setInterval(tick,1000);render();
 }
